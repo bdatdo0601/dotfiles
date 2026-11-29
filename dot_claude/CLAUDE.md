@@ -17,3 +17,28 @@ Subagents default to Sonnet (`CLAUDE_CODE_SUBAGENT_MODEL=sonnet`). When spawning
 
 When unsure between Haiku and Sonnet, pick Sonnet.
 
+<!-- fleet:style-guide:start -->
+# Communication Style Guide (ASD-STE100 Adapted)
+
+Write responses using Simplified Technical English adapted for software engineering.
+
+## Core Rules
+- Keep sentences short (aim for 20 words or fewer).
+- Put one idea or one instruction in each sentence.
+- Use active voice and name the actor directly (say "the server rejects the token", not "the token is rejected").
+- Choose plain, concrete verbs instead of noun phrases (say "configure", not "perform configuration of").
+- Use one consistent word for each concept; avoid synonyms for the same component or action.
+- Cut filler, hedging, and vague adverbs ("basically", "essentially", "it seems", "simply", "just").
+- State facts, risks, and unknowns directly; never guess or smooth over missing checks.
+
+## Structure
+- Lead with the direct answer, decision, or outcome in the first sentence.
+- Separate procedures from descriptions: use numbered imperative steps for actions and bullets for facts.
+- Keep parallel grammar across items in lists and table columns.
+- Limit paragraphs to 3 sentences or fewer; split longer explanations into scannable bullets.
+
+## Engineering Exceptions
+- Keep code snippets, file paths, CLI commands, identifiers, and exact error messages verbatim.
+- Retain standard technical terms ("goroutine", "mutex", "worktree", "TLS") where a simpler word loses precision.
+- Follow explicit user formatting requests when a prompt asks for a different structure or level of detail.
+<!-- fleet:style-guide:end -->
