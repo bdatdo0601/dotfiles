@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Idempotently register the primary-checkout git lock guard hook in ~/.gemini/config/hooks.json
+# without disturbing Fleet-managed entries (`agy-session`, `fleet`).
+#
+# Re-runs when the hook script changes:
+#   hook: {{ include "dot_local/bin/executable_agy-git-guard-hook" | sha256sum }}
+set -euo pipefail
+
+HOOK_CMD="$HOME/.local/bin/agy-git-guard-hook"
+HOOKS_FILE="$HOME/.gemini/config/hooks.json"
+
+mkdir -p "$(dirname "$HOOKS_FILE")"
+
+python3 - "$HOOKS_FILE" "$HOOK_CMD" <<'PY'
+import json
+import os
+import sys
+
+hooks_file, hook_cmd = sys.argv[1], sys.argv[2]
+data = {}
+if os.path.exists(hooks_file):
+    with open(hooks_file, "r", encoding="utf-8") as f:
+        raw = f.read().strip()
+    if raw:
+        data = json.loads(raw)
+
+entry = {
+    "enabled": True,
+    "SessionStart": [
+        {
+            "type": "command",
+            "command": hook_cmd,
+            "timeout": 5,
+        }
+    ],
+}
+
+if data.get("git-worktree-guard") != entry:
+    data["git-worktree-guard"] = entry
+    tmp = hooks_file + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, hooks_file)
+PY

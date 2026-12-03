@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Launch `fleet session agy <start|start-attach|start-task>` in an isolated git worktree.
+
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+Usage: fleet-agy-wt [wrapper options] <start|start-attach|start-task> [fleet options...] <NAME> [DIRECTORY]
+
+Ensures ~/worktrees/<repo>/<NAME> exists when DIRECTORY is a primary git checkout,
+then executes `fleet session agy` targeting that worktree. Preserves stdin for start-task.
+Defaults to --rex (or --tmux if rex is unavailable) because Antigravity desktop app
+sessions bind by registered project path rather than arbitrary new worktrees.
+
+Wrapper options (must precede the fleet subcommand):
+  --setup            Run bin/setup-workspace.sh --if-needed after creating the worktree
+  --no-fetch         Skip git fetch origin
+  --branch <name>    Explicit branch name (default: wt/<NAME>)
+  --base <ref>       Base ref (default: origin/<default>)
+  -h, --help         Show this help
+EOF
+}
+
+ensure_args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --setup|--no-fetch)
+      ensure_args+=("$1"); shift ;;
+    --branch|--base)
+      [[ $# -ge 2 ]] || { echo "fleet-agy-wt: $1 requires a value" >&2; exit 2; }
+      ensure_args+=("$1" "$2"); shift 2 ;;
+    -h|--help)
+      usage; exit 0 ;;
+    *)
+      break ;;
+  esac
+done
+
+if [[ $# -lt 2 ]]; then
+  usage
+  exit 2
+fi
+
+subcmd="$1"
+shift
+
+case "$subcmd" in
+  start|start-attach|start-task) ;;
+  *)
+    echo "fleet-agy-wt: unsupported subcommand '$subcmd' (expected start, start-attach, or start-task)" >&2
+    exit 2 ;;
+esac
+
+fleet_flags=()
+positional=()
+has_cli_backend=0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --rex|--tmux)
+      has_cli_backend=1
+      fleet_flags+=("$1"); shift ;;
+    --model|--policy)
+      [[ $# -ge 2 ]] || { echo "fleet-agy-wt: $1 requires a value" >&2; exit 2; }
+      fleet_flags+=("$1" "$2"); shift 2 ;;
+    --model=*|--policy=*)
+      fleet_flags+=("$1"); shift ;;
+    --)
+      shift; positional+=("$@"); break ;;
+    -*)
+      fleet_flags+=("$1"); shift ;;
+    *)
+      positional+=("$1"); shift ;;
+  esac
+done
+
+if [[ ${#positional[@]} -lt 1 || ${#positional[@]} -gt 2 ]]; then
+  usage
+  exit 2
+fi
+
+if [[ $has_cli_backend -eq 0 ]]; then
+  if command -v rex >/dev/null 2>&1; then
+    fleet_flags+=(--rex)
+  else
+    fleet_flags+=(--tmux)
+  fi
+fi
+
+session_name="${positional[0]}"
+target_dir="${positional[1]:-}"
+
+if [[ -z "$target_dir" ]]; then
+  if repo_top="$(GIT_OPTIONAL_LOCKS=0 git rev-parse --show-toplevel 2>/dev/null)"; then
+    target_dir="$repo_top"
+  else
+    target_dir="${AGY_DEFAULT_REPO:-$HOME/workspace/iron-fillet}"
+  fi
+fi
+
+if [[ -d "$target_dir" ]]; then
+  target_abs="$(cd "$target_dir" && pwd -P)"
+  git_dir="$(GIT_OPTIONAL_LOCKS=0 git -C "$target_abs" rev-parse --absolute-git-dir 2>/dev/null || true)"
+  common_dir="$(GIT_OPTIONAL_LOCKS=0 git -C "$target_abs" rev-parse --git-common-dir 2>/dev/null || true)"
+  if [[ -n "$common_dir" && "$common_dir" != /* ]]; then
+    common_dir="$(cd "$target_abs/$common_dir" && pwd -P)"
+  fi
+
+  # Only create a linked worktree when DIRECTORY is the primary checkout (not already a linked worktree).
+  if [[ -n "$git_dir" && "$git_dir" == "$common_dir" ]]; then
+    target_dir="$("$HOME/.local/bin/agy-worktree-ensure" ${ensure_args[@]+"${ensure_args[@]}"} "$target_abs" "$session_name" </dev/null)"
+  fi
+fi
+
+fleet_bin="${FLEET_BIN:-/opt/homebrew/bin/fleet}"
+exec "$fleet_bin" session agy "$subcmd" ${fleet_flags[@]+"${fleet_flags[@]}"} "$session_name" "$target_dir"

@@ -222,3 +222,6 @@ export PATH="$HOME/.local/bin:$PATH"
 # alt+left/right word motion (terminals send ^[[1;3D / ^[[1;3C)
 bindkey '^[[1;3D' backward-word
 bindkey '^[[1;3C' forward-word
+
+# Auto-isolate `fleet session agy` from primary git checkouts into linked worktrees
+[ -f "$HOME/.config/agy/worktree.zsh" ] && source "$HOME/.config/agy/worktree.zsh"
