@@ -15,7 +15,12 @@ rex.bind("cmd+alt+left", "pane.focus", { direction = "left" })              -- :
 rex.bind("cmd+alt+right", "pane.focus", { direction = "right" })            -- :29
 rex.bind("cmd+alt+up", "pane.focus", { direction = "up" })                  -- :30
 rex.bind("cmd+alt+down", "pane.focus", { direction = "down" })              -- :31
-rex.bind("shift+left", "client.tab.previous")                           -- :34
-rex.bind("shift+right", "client.tab.next")                              -- :35
+-- Tab switching stays off shift+arrow so TUIs (Codex CLI) receive it.
+rex.bind("cmd+shift+[", "client.tab.previous")
+rex.bind("cmd+shift+]", "client.tab.next")
+rex.bind("ctrl+b>p", "client.tab.previous")                             -- tmux :34
+rex.bind("ctrl+b>n", "client.tab.next")                                 -- tmux :35
+rex.bind("alt+shift+h", "client.tab.previous")
+rex.bind("alt+shift+l", "client.tab.next")
 rex.bind("ctrl+b>shift+'", "pane.split", { direction = "down" })        -- :58
 rex.bind("ctrl+b>shift+5", "pane.split", { direction = "right" })       -- :59
