@@ -1,0 +1,61 @@
+{{- if eq .chezmoi.os "darwin" -}}
+#!/bin/bash
+# Install and load the AC-power-only lid-closed awake LaunchDaemon (com.datdo.ac-lid-awake).
+# Sets `pmset -a disablesleep 1` while on AC power and restores `disablesleep 0` on battery
+# (sleeping after a 5s debounce if unplugged while the lid is closed).
+#
+# Re-runs when either file changes:
+#   script: {{ include "helpers/ac-lid-awake/ac-lid-awake.sh" | sha256sum }}
+#   plist:  {{ include "helpers/ac-lid-awake/com.datdo.ac-lid-awake.plist" | sha256sum }}
+set -euo pipefail
+
+# Skip desktop Macs without a clamshell/lid.
+if ! /usr/sbin/ioreg -r -k AppleClamshellState -d 4 2>/dev/null | /usr/bin/grep -q AppleClamshellState; then
+  echo "ac-lid-awake: no clamshell/lid detected; skipping"
+  exit 0
+fi
+
+SOURCE_DIR="{{ .chezmoi.sourceDir }}/helpers/ac-lid-awake"
+LABEL="com.datdo.ac-lid-awake"
+DEST_SCRIPT="/usr/local/libexec/ac-lid-awake.sh"
+DEST_PLIST="/Library/LaunchDaemons/${LABEL}.plist"
+SERVICE="system/${LABEL}"
+
+if ! sudo -n true 2>/dev/null; then
+  if [ ! -t 0 ] && [ ! -r /dev/tty ]; then
+    echo "ac-lid-awake: sudo required; re-run 'chezmoi apply' in an interactive terminal" >&2
+    exit 1
+  fi
+  echo "ac-lid-awake: requesting sudo to install ${LABEL} LaunchDaemon"
+  sudo -v
+fi
+
+sudo mkdir -p /usr/local/libexec
+sudo install -m 0755 -o root -g wheel "${SOURCE_DIR}/ac-lid-awake.sh" "$DEST_SCRIPT"
+sudo install -m 0644 -o root -g wheel "${SOURCE_DIR}/com.datdo.ac-lid-awake.plist" "$DEST_PLIST"
+/usr/bin/plutil -lint "$DEST_PLIST" >/dev/null
+
+# Clean up any legacy com.local.ac-lid-awake daemon if present.
+if sudo launchctl print "system/com.local.ac-lid-awake" >/dev/null 2>&1 || [ -f /Library/LaunchDaemons/com.local.ac-lid-awake.plist ]; then
+  sudo launchctl bootout "system/com.local.ac-lid-awake" 2>/dev/null || true
+  sudo rm -f /Library/LaunchDaemons/com.local.ac-lid-awake.plist
+fi
+
+# bootout is asynchronous; bootstrap fails with "5: Input/output error" while the label is
+# still registered. Wait for the unload, and restart in place if it never finishes.
+if sudo launchctl print "$SERVICE" >/dev/null 2>&1; then
+  sudo launchctl bootout "$SERVICE" || echo "ac-lid-awake: bootout exited $?" >&2
+  for _ in $(seq 1 50); do
+    sudo launchctl print "$SERVICE" >/dev/null 2>&1 || break
+    sleep 0.2
+  done
+fi
+if sudo launchctl print "$SERVICE" >/dev/null 2>&1; then
+  echo "ac-lid-awake: still loaded after bootout; restarting in place" >&2
+  sudo launchctl kickstart -k "$SERVICE"
+else
+  sudo launchctl bootstrap system "$DEST_PLIST"
+fi
+sudo launchctl enable "$SERVICE"
+echo "ac-lid-awake launch daemon loaded (${LABEL})"
+{{ end -}}
