@@ -87,6 +87,7 @@ cask 'antigravity-cli'
 cask 'shortwave'
 cask 'iterm2'
 cask 'kitlangton-hex'
+cask 'betterdisplay'
 
 # Quicklook
 cask 'qlmarkdown'
